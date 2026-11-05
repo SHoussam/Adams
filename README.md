@@ -4,23 +4,21 @@
 
 ADAMS is a reusable workflow for AI coding agents.
 
-Its purpose is to automate a development process that would normally require a developer to repeatedly organize AI agents by hand: understand the project, break the work into tasks, let different agents work on those tasks, check the results, and continue until the important remaining problems have been resolved.
+Its purpose is to automate the coordination work that a developer would normally do by hand: understand the project, diagnose what needs to happen, break the work into focused tasks, and hand those tasks to agents through a shared plan.
 
 ADAMS turns that process into a repeatable skill that an AI agent can follow.
 
 ## What ADAMS Is For
 
-When working on a software project with AI, it is common to do the same coordination work again and again:
+When working on a software project with AI, it is common to do the same preparation work again and again:
 
 - explain the project and the objective
 - decide what needs to be done
 - split the work into manageable tasks
 - choose which agents should work on difficult or simple tasks
-- start several agents
-- tell them how to coordinate
-- check what they actually changed
-- identify what is still wrong
-- start another round of work
+- write clear, focused task instructions
+- keep the plan visible to every agent
+- update the plan when the project changes
 
 ADAMS exists to make that workflow repeatable.
 
@@ -28,29 +26,27 @@ Instead of manually explaining the process every time, an agent can use the ADAM
 
 ## The Core Idea
 
-ADAMS separates the work into three responsibilities:
+ADAMS separates the work into two responsibilities:
 
-**Manager** — understands the overall objective, organizes the work, and decides what should happen next.
+**Manager** — understands the overall objective, reads the project's current state, diagnoses what needs to happen, and writes the execution plan.
 
-**Workers** — perform the implementation work on focused tasks.
+**Workers** — read that plan and perform the implementation work on focused tasks.
 
-**Validator** — checks the resulting project and determines what is actually complete and what still needs attention.
-
-The workflow is:
+The skill's own cycle is:
 
 ```text
 Understand
     ↓
+Diagnose
+    ↓
 Plan
     ↓
-Work
+Create prompt.md
     ↓
-Validate
-    ↓
-Re-plan when necessary
-    ↓
-Repeat until complete
+Stop
 ```
+
+The Manager's job ends when `prompt.md` is ready. Workers pick up the plan from there.
 
 ## The Shared Project File
 
@@ -113,7 +109,6 @@ The setup should identify things such as:
 - which agent or model should be preferred for High-complexity work
 - which should be preferred for Medium-complexity work
 - which should be preferred for Low-complexity work
-- which tool should be used for validation, when applicable
 
 That configuration should be stored separately from the core ADAMS workflow so the skill itself remains reusable.
 
@@ -128,6 +123,8 @@ User provides objective
         ↓
 ADAMS Manager understands the project
         ↓
+Manager diagnoses what needs to happen
+        ↓
 Manager creates or updates prompt.md
         ↓
 Workers are started
@@ -135,17 +132,9 @@ Workers are started
 Workers claim available tasks
         ↓
 Workers implement and verify their work
-        ↓
-Validator checks the project
-        ↓
-Remaining problems are identified
-        ↓
-Manager creates the next work cycle
-        ↓
-Repeat
 ```
 
-The process ends when validation shows that there are no relevant unresolved problems.
+The skill completes its cycle once `prompt.md` is ready. Worker execution continues from that file.
 
 ## Why ADAMS Matters
 
@@ -153,7 +142,7 @@ ADAMS is designed to make AI-assisted development more consistent and easier to 
 
 Instead of treating every AI session as a separate conversation, it provides a shared way of working:
 
-**diagnose → organize → execute → verify → correct**
+**diagnose → organize → execute**
 
 The value of ADAMS is not a particular model or coding tool. The value is the workflow itself.
 
@@ -163,35 +152,27 @@ The ADAMS skill teaches an AI agent how to use this workflow.
 
 It gives the agent the rules for:
 
+- grounding the plan in the project's current state
+- discovering available skills and attaching relevant ones to tasks
 - understanding the project
 - creating and maintaining `prompt.md`
-- organizing tasks
+- organizing tasks with clear scope and acceptance criteria
 - using complexity to guide worker priorities
-- coordinating multiple workers
-- validating results
-- handling incomplete work and newly discovered problems
-- deciding when to start another cycle
-- deciding when the work is complete
+- coordinating workers through the shared task file
 
 The skill is meant to be reusable across projects and compatible with different agent tools.
 
 ## Project Files Used by the Workflow
 
-The workflow uses a small set of project-level state files:
+The workflow uses a single project-level state file:
 
 ```text
 prompt.md
-prompt_done.md
-final_summary.md
 ```
 
-`prompt.md` describes the current work cycle.
+`prompt.md` describes the current work cycle: project context, worker instructions, task prompts, task complexity, task skills, and task status.
 
-`prompt_done.md` records the result of validation and the problems that remain.
-
-`final_summary.md` records the final validated outcome.
-
-These files make the workflow visible and understandable to both the developer and the agents.
+Workers read the same file and claim available tasks from it. The file makes the work visible and understandable to both the developer and the agents.
 
 ## The Long-Term Vision
 
