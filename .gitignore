@@ -28,3 +28,7 @@ Agent.md
 adams.config.json
 VALIDATION_REPORT.md
 ai.md
+
+# ADAMS lock files
+*.adams.lock/
+*.adams.lock.reclaim/

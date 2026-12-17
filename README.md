@@ -26,11 +26,11 @@ Instead of manually explaining the process every time, an agent can use the ADAM
 
 ## The Core Idea
 
-ADAMS separates the work into two responsibilities:
+ADAMS separates the work into two responsibilities, backed by two complementary skills:
 
-**Manager** — understands the overall objective, reads the project's current state, diagnoses what needs to happen, and writes the execution plan.
+**Manager (`adams` — [`SKILL.md`](SKILL.md))** — understands the overall objective, reads the project's current state, diagnoses what needs to happen, and writes the execution plan (`prompt.md`).
 
-**Workers** — read that plan and perform the implementation work on focused tasks.
+**Workers (`adams-work` — [`skills/adams-work/SKILL.md`](skills/adams-work/SKILL.md))** — read `prompt.md`, claim tasks atomically via `scripts/adams-lock.sh`, implement and verify them, and mark them complete without overwriting other parallel agents.
 
 The skill's own cycle is:
 
@@ -65,6 +65,39 @@ PENDING → IN PROGRESS → DONE
 A worker must claim a task before working on it and must not deliberately work on a task that another worker has already marked `IN PROGRESS` or `DONE`.
 
 The file therefore gives the agents a common view of the work instead of requiring a separate file for every task.
+
+## Synchronized Multi-Agent Access (`scripts/adams-lock.sh`)
+
+When multiple AI agents work in parallel on the same `prompt.md`, direct concurrent edits can cause race conditions — two agents claiming the same task, or one agent overwriting another agent's status update.
+
+ADAMS prevents this with [`scripts/adams-lock.sh`](scripts/adams-lock.sh), a zero-dependency Bash synchronization script (Linux/macOS) that works like Java's `synchronized` block with a key lease:
+
+- **Atomic locking:** Uses POSIX-atomic `mkdir` lock directories and atomic temp-file + `mv` writes.
+- **Exclusive key lease:** `acquire` blocks until the lock is free and returns a unique key. Only the agent holding that key can `read`, `write`, `renew`, or `release` the file.
+- **Stale-lock recovery:** Locks carry a TTL (default 120s) so a crashed agent never deadlocks other workers.
+- **Atomic task commands:** `claim`, `complete`, and `list` handle locking and unlocking automatically.
+
+### Quick Usage
+
+```bash
+# Atomic task workflow (Workers)
+./scripts/adams-lock.sh claim --agent worker-1 --priority High,Medium,Low
+./scripts/adams-lock.sh complete --task TSK-01 --agent worker-1
+./scripts/adams-lock.sh list --status PENDING
+
+# Key-based critical section (Manager or custom edits)
+KEY=$(./scripts/adams-lock.sh acquire --agent manager)
+./scripts/adams-lock.sh read --key "$KEY" > /tmp/prompt.md
+# ... edit /tmp/prompt.md ...
+./scripts/adams-lock.sh write --key "$KEY" --input /tmp/prompt.md
+./scripts/adams-lock.sh release --key "$KEY"
+```
+
+Run the concurrency test suite with:
+
+```bash
+./scripts/test-adams-lock.sh
+```
 
 ## Complexity-Based Work
 
@@ -121,20 +154,20 @@ A normal run looks like this:
 ```text
 User provides objective
         ↓
-ADAMS Manager understands the project
+ADAMS Manager (adams) understands the project
         ↓
 Manager diagnoses what needs to happen
         ↓
 Manager creates or updates prompt.md
         ↓
-Workers are started
+Workers (adams-work) are started in parallel
         ↓
-Workers claim available tasks
+Workers claim available tasks atomically via scripts/adams-lock.sh
         ↓
-Workers implement and verify their work
+Workers implement, verify, and mark tasks DONE atomically
 ```
 
-The skill completes its cycle once `prompt.md` is ready. Worker execution continues from that file.
+The Manager skill (`adams`) completes its cycle once `prompt.md` is ready. Worker execution continues from that file using the `adams-work` skill.
 
 ## Why ADAMS Matters
 
@@ -146,21 +179,24 @@ Instead of treating every AI session as a separate conversation, it provides a s
 
 The value of ADAMS is not a particular model or coding tool. The value is the workflow itself.
 
-## The Purpose of the Skill
+## Repository Structure & Skills
 
-The ADAMS skill teaches an AI agent how to use this workflow.
+```text
+Adams/
+├── SKILL.md                      # Manager skill (`adams`) — diagnose, plan, create prompt.md
+├── skills/
+│   └── adams-work/
+│       └── SKILL.md              # Worker skill (`adams-work`) — claim, execute, verify, complete
+├── scripts/
+│   ├── adams-lock.sh             # Synchronized lock & atomic task manager for prompt.md
+│   └── test-adams-lock.sh        # Concurrency and functional test suite
+└── README.md
+```
 
-It gives the agent the rules for:
+- **`adams` ([`SKILL.md`](SKILL.md))** — teaches the Manager agent how to ground the plan in the project's current state, discover available skills, diagnose work, and write `prompt.md`.
+- **`adams-work` ([`skills/adams-work/SKILL.md`](skills/adams-work/SKILL.md))** — teaches Worker agents and subagents how to claim tasks atomically via `scripts/adams-lock.sh`, load referenced skills, implement and verify changes, handle blockers, and mark tasks `DONE` without overwriting other agents.
 
-- grounding the plan in the project's current state
-- discovering available skills and attaching relevant ones to tasks
-- understanding the project
-- creating and maintaining `prompt.md`
-- organizing tasks with clear scope and acceptance criteria
-- using complexity to guide worker priorities
-- coordinating workers through the shared task file
-
-The skill is meant to be reusable across projects and compatible with different agent tools.
+Both skills are reusable across projects and compatible with different agent tools (OpenCode, Antigravity, Claude Code, Codex, etc.).
 
 ## Project Files Used by the Workflow
 
